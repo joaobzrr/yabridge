@@ -1,0 +1,48 @@
+# Maintainer: joaobzrr (GitHub: https://github.com/joaobzrr)
+# Downstream build of yabridge carrying the JUCE popup-menu fix from PR #544.
+pkgname=yabridge-popup-fix-git
+_pkgname=yabridge
+pkgver=5.1.1.r72.g4681bbd
+pkgrel=1
+pkgdesc="yabridge with the JUCE popup-menu window-manager fix (PR #544), 64-bit only"
+arch=('x86_64')
+url="https://github.com/joaobzrr/yabridge"
+license=('GPL3')
+depends=('wine' 'libxcb' 'tomlplusplus')
+makedepends=('git' 'meson' 'ninja' 'cmake' 'asio' 'bitsery' 'function2')
+optdepends=('yabridgectl: utility for setting up and managing yabridge')
+provides=('yabridge')
+conflicts=('yabridge' 'yabridge-git')
+options=(!lto)
+source=("git+https://github.com/joaobzrr/yabridge.git#branch=pr544-popup-menus&commit=4681bbd5dbfbc233608e83c6074c180fbb8be39e")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_pkgname"
+  git describe --long | sed 's/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  cd "$_pkgname"
+  meson subprojects update --types git || true
+  meson subprojects packagefiles --apply --types git || true
+  meson setup build \
+    --cross-file cross-wine.conf \
+    --buildtype=release \
+    --unity=on \
+    --unity-size=1000 \
+    -Dbitbridge=false
+  total_memory=$(env LANG=C free --gibi --si | awk '/^Mem:/ { print $2 }')
+  num_jobs=$((total_memory / 4))
+  ninja -C build -j"$num_jobs"
+}
+
+package() {
+  cd "$_pkgname/build"
+  install -dm755 "$pkgdir/usr/bin"
+  install yabridge-host.exe{,.so} "$pkgdir/usr/bin"
+  install -dm755 "$pkgdir/usr/lib"
+  install libyabridge{,-chainloader}-{vst2,vst3,clap}.so "$pkgdir/usr/lib"
+  install -dm755 "$pkgdir/usr/share/licenses/$pkgname"
+  install -m644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
